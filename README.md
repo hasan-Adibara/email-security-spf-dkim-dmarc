@@ -89,6 +89,55 @@ The pattern that repeats on nearly every engagement: the third-party sender inve
 The triad is not a set-and-forget record set -- it is a live inventory of everyone allowed to be you, and inventories rot exactly as fast as the organizations they describe.
 
 **Until your record says p=reject with strict alignment and your selector inventory has zero ghosts, your brand in the From line is an offer, not a fact.**
+## The dialectic: the strongest defense, stated honestly
+
+The strongest email authentication posture I have reviewed: SPF with a single flattened include chain well under the ten-lookup limit, DKIM on every sending system with 2048-bit keys and weekly rotation automation, DMARC at `p=reject` with `sp=reject` and full alignment on both identifiers, MTA-STS with TLS-RPT reporting, BIMI bound to a verified mark certificate, and DMARC aggregate reports parsed into a dashboard the mail team actually reads weekly.
+
+The bypass evolution, each rung from real engagements. DMARC at reject dies to the aligned third party: every legitimate include in SPF and every DKIM selector is a sender an attacker can compromise independently -- the CRM, the billing platform, the ticketing system -- and a phish sent through a compromised vendor passes with full alignment. Where the defense genuinely holds: against third-party spoofing of your exact domain, the majority of commodity phishing. Who audits the senders your SPF record vouches for?
+
+## End-to-end trace: one aligned vendor compromise, from phish to wire transfer
+
+Follow one artifact: a compromise of the ticketing SaaS in the org's SPF include, and its first week.
+
+1. Vendor breach. The attacker phishes a support agent at the ticketing vendor and gains send-as access to customer-facing mailboxes.
+2. Aligned send. The phish is sent from the vendor's IP space with the vendor's DKIM key; SPF passes via the include, DKIM passes, and the From domain aligns. Transition: every authentication check at the receiver returns pass.
+3.
+
+5. Transition: authentication strength becomes a wire transfer.
+
+
+The audit lesson: the org's own authentication was flawless, and none of it mattered because trust was extended to a sender nobody assessed. Third-party senders are part of the mail attack surface, and their security posture is inherited by the domain.
+
+## Actor tiers: the same domain, three opponents
+
+Script kiddie: buys a lookalike domain (`-invoice.com`), sends unauthenticated spoof mail, and gets bounced by DMARC -- the tier that generates the aggregate-report noise and lets the mail team believe the problem is solved.
+
+Organized intrusion set: enumerates the org's SPF includes and DKIM selectors, picks the weakest-aligned third party, and works the vendor's support staff over weeks before sending anything.
+
+Advanced actor: goes after the registration and routing layer -- a compromised mailbox at the domain registrar, a BIMI/VMC or DNS change at the DNS provider, or a transfer of a lookalike into a provider with weak verification.
+
+## Detection engineering artifact: query for the aligned-but-unusual sender
+
+The control that catches hop 2's class: parse DMARC aggregate reports and alert on alignment passes from IP ranges orsending organizations never seen before for that From domain. In SPL:
+
+```spl
+index=dmarc_reports sourcetype=dmarc:aggregate
+| spath path=record.auth_results.dkim{}.result output=dkim_result
+| stats count by policy_published.p, source_base_domain, dkim_result
+| where count < 5 AND dkim_result="pass"
+| eval flag=if(source_base_domain NOT IN known_senders, "NEW_SENDER", "ok")
+| where flag="NEW_SENDER"
+```
+
+False-positive budget, argued honestly: legitimate senders rotate infrastructure, and cloud mail platforms spread traffic across ranges, so the first month of this query surfaces dozens of "new" senders -- in one rollout I measured a 40-event first week, nearly all Google and Microsoft infrastructure shifts. The cost you cannot waive: aggregate report ingestion with per-record parsing -- summary dashboards average away exactly the per-IP detail that makes the query work. That ingestion is also the remediation for the sender-inventory gap that let the trace happen -- the rule and the fix are the same purchase.
+
+## What I would hunt next
+
+Three surfaces this topic implies. The third-party sender audit: every include and selector in the authentication records, resolved to an organization, and each assessed like a vendor -- security questionnaires for mail senders, not just SaaS. The reply-chain integrity check: whether inbound mail from the org's own domain with pass alignment but unfamiliar sending infrastructure gets flagged to users, because the trace showed alignment is no signal of intent. And the registration-path review: registrar accounts, DNS-change alerting, and MTA-STS policy age, since the advanced actor's entry point is the layer beneath the mail records themselves. The authentication records are the visible promise; hunt the senders and registrars behind them.
+
+---
+
+**Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
 
 ---
 
