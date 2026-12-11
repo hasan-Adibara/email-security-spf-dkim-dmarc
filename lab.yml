@@ -1,0 +1,22 @@
+# Lab: Email authentication (SPF/DKIM/DMARC) -- offline record auditor (maps to v5-poc/email-security-spf-dkim-dmarc-poc.py)
+# Scope: run the receiver-side assessment method on embedded record fixtures -- SPF lookup budget,
+#        dangerous mechanisms, DKIM selector graveyard, DMARC policy parse, and pct arithmetic.
+# No DNS queries, no SMTP, nothing is sent. Time: about 5 minutes.
+#
+## Steps
+# 1. Verify python exists:
+#      python --version          # 3.8+ is fine
+# 2. Run the auditor:
+#      python v5-poc/email-security-spf-dkim-dmarc-poc.py
+# 3. Expected output (verified):
+#      - SPF: 11 DNS-qualifying mechanisms (limit 10) -> PERMERROR -- SPF off for the whole domain
+#      - DKIM: 5 selector keys, 2 weak (512/768-bit), one with t=s flag
+#      - DMARC: p=none sp=none pct=100 adkim=r aspf=r rua=yes -- monitoring, not enforcement
+#      - pct math: p=quarantine pct=20 -> 80% of forgeries reach the inbox; 1,000 forgeries land ~800
+#      - SUMMARY: lookups=11 (PERMERROR, budget 10) +all=no dkim-keys=5 (2 weak) dmarc=none(pct=100) inbox-estimate=800/1000
+# 4. Optional live variant (domains you are authorized to assess): repeat the receiver check on a
+#      real record -- dig +short TXT <domain> | tr ' ' '\n' | grep -cE '^(include|a|mx|exists|redirect)='
+#    and enumerate selectors per the README's loop; record key lengths and flags.
+#
+## Teardown
+# Nothing to tear down -- the script is read-only and writes no files.
